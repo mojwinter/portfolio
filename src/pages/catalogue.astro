@@ -1,0 +1,125 @@
+---
+import { getCollection } from 'astro:content';
+import Base from '../layouts/Base.astro';
+import { news, skills } from '../data/site';
+import { vars } from '../data/palette';
+import { u } from '../lib/url';
+import { getRepos, langColor } from '../lib/github';
+
+const projects = (await getCollection('projects')).sort((a, b) => a.data.order - b.data.order);
+const repos = await getRepos();
+const title = (slug: string) => projects.find((p) => p.id === slug)?.data.title ?? slug;
+
+type Item = { type: string; title: string; issue: string; color: string; href?: string };
+const sections: { name: string; items: Item[] }[] = [
+  {
+    name: 'Projects',
+    items: projects.map((p) => ({ type: `Project · ${p.data.status}`, title: p.data.title, issue: `${p.data.code} · ${p.data.year}`, color: p.data.color, href: `/projects/${p.id}/` })),
+  },
+  {
+    name: 'Stack',
+    items: skills.map((s) => ({
+      type: 'Stack',
+      title: s.name,
+      issue: [s.used.map(title).join(' / '), s.note].filter(Boolean).join(' · ') || '—',
+      color: s.color,
+      href: s.used[0] ? `/projects/${s.used[0]}/` : '/map/',
+    })),
+  },
+  {
+    name: 'Devlog',
+    items: news.map((n, i) => ({ type: 'Devlog', title: n.text, issue: `Log ${String(news.length - i).padStart(3, '0')}`, color: n.color, href: n.href })),
+  },
+  ...(repos.length
+    ? [{ name: 'Repos', items: repos.map((r) => ({ type: r.language ?? 'Repo', title: r.description ? `${r.name} — ${r.description}` : r.name, issue: `Pushed ${r.pushed.slice(0, 10)}`, color: langColor(r.language), href: r.url })) }]
+    : []),
+];
+const total = sections.reduce((n, s) => n + s.items.length, 0);
+const COLS = 24; // divisible by 12 and 8 so padding fills whole rows at every breakpoint
+const blanks = (n: number) => Math.ceil(Math.max(n, 1) / COLS) * COLS - n;
+---
+<Base title="Catalogue" page={1}>
+  <h1 class="sr">Catalogue</h1>
+  <div class="cat-h" aria-live="polite">
+    <div class="tab ch" style="flex:3"><span class="k">Type</span><span class="v" data-v="type">Index</span></div>
+    <div class="tab ch" style="flex:4"><span class="k">Title</span><span class="v" data-v="title">{total} entries — hover a block</span></div>
+    <div class="tab ch" style="flex:2"><span class="k">Issue</span><span class="v" data-v="issue">2026</span></div>
+  </div>
+
+  {sections.map((s) => (
+    <section class="sec">
+      <h2 class="tab h">{s.name}</h2>
+      <ul class="grid">
+        {s.items.map((it) => (
+          <li>
+            {it.href
+              ? <a class="sq" href={u(it.href)} style={vars(it.color)} data-type={it.type} data-title={it.title} data-issue={it.issue} aria-label={`${it.title} — ${it.issue}`}></a>
+              : <span class="sq" tabindex="0" style={vars(it.color)} data-type={it.type} data-title={it.title} data-issue={it.issue} aria-label={`${it.title} — ${it.issue}`}></span>}
+          </li>
+        ))}
+        {Array.from({ length: blanks(s.items.length) }, () => <li class="blank" aria-hidden="true"></li>)}
+      </ul>
+    </section>
+  ))}
+
+  <details class="index">
+    <summary class="tab dim">List view</summary>
+    <table>
+      <thead><tr><th>Type</th><th>Title</th><th>Issue</th></tr></thead>
+      <tbody>
+        {sections.flatMap((s) => s.items).map((it) => (
+          <tr>
+            <td><span class="swatch" style={vars(it.color)}></span>{it.type}</td>
+            <td>{it.href ? <a href={u(it.href)}>{it.title}</a> : it.title}</td>
+            <td>{it.issue}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  </details>
+</Base>
+
+<script>
+  document.addEventListener('astro:page-load', () => {
+    const head = document.querySelector('.cat-h');
+    if (!head) return;
+    const slots = Object.fromEntries([...head.querySelectorAll<HTMLElement>('[data-v]')].map((el) => [el.dataset.v!, el]));
+    const initial = Object.fromEntries(Object.entries(slots).map(([k, el]) => [k, el.textContent]));
+    let active: HTMLElement | null = null;
+    const show = (sq: HTMLElement | null) => {
+      active?.classList.remove('on');
+      active = sq;
+      for (const k of Object.keys(slots)) slots[k].textContent = sq ? sq.dataset[k] ?? '' : initial[k];
+      sq?.classList.add('on');
+    };
+    document.querySelectorAll<HTMLElement>('.sq').forEach((sq) => {
+      sq.addEventListener('pointerenter', () => show(sq));
+      sq.addEventListener('focus', () => show(sq));
+    });
+    document.querySelectorAll('.grid').forEach((g) => g.addEventListener('pointerleave', () => show(null)));
+  });
+</script>
+
+<style>
+  .cat-h { display: flex; gap: 3px; margin-bottom: 3px; }
+  .ch { flex-direction: column; align-items: flex-start; justify-content: space-between; gap: 6px; width: auto; min-height: 66px; padding-top: 6px; }
+  .k { font-size: 12px; opacity: 0.8; }
+  .v { font-size: 13px; color: #fff; text-shadow: 0 1px 0 rgb(0 0 0 / 0.35); }
+  .sec { margin-bottom: 4px; }
+  .sec .h { --n: 0px; padding-block: 3px 2px; min-height: 22px; font-size: 12px; }
+  .grid { display: grid; grid-template-columns: repeat(24, minmax(0, 1fr)); gap: 2px; padding: 3px 0 10px; }
+  .blank { aspect-ratio: 1; background: #3d3d3d; box-shadow: inset 0 0 0 1px #363636; }
+  .blank:nth-child(5n + 2) { background: linear-gradient(135deg, #46463c 0 50%, #3d3d3d 50%); }
+  .sq {
+    display: block; width: 100%; aspect-ratio: 1;
+    background: linear-gradient(135deg, var(--c) 0 50%, var(--olive-d) 50%);
+    transition: transform 0.12s;
+  }
+  .sq:hover, .sq.on { transform: translateY(-2px); box-shadow: 0 2px 0 #1f1f1f, inset 0 0 0 2px #fff; }
+  @media (max-width: 900px) { .grid { grid-template-columns: repeat(12, minmax(0, 1fr)); } }
+  @media (max-width: 640px) {
+    .grid { grid-template-columns: repeat(8, minmax(0, 1fr)); }
+    .cat-h { flex-wrap: wrap; }
+    .ch { flex: 1 1 100% !important; min-height: 44px; }
+  }
+</style>

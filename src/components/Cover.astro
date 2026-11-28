@@ -1,0 +1,42 @@
+---
+/** Generated record sleeve: a seeded grid of blocks and triangles in the project's colour. */
+import { rng } from '../lib/rng';
+import { sw } from '../data/palette';
+
+interface Props { seed: string; color: string; label: string; invert?: boolean; class?: string }
+const { seed, color, label, invert = false, class: cls } = Astro.props;
+const r = rng(seed);
+const c = sw(color).bg;
+const N = 6, S = 20;
+type Shape = { kind: 'rect' | 'tri'; x: number; y: number; fill: string; pts?: string };
+const shapes: Shape[] = [];
+for (let y = 0; y < N; y++) {
+  for (let x = 0; x < N; x++) {
+    const k = r();
+    if (k < 0.3) continue;
+    const fill = k < 0.56 ? c : k < 0.7 ? '#e9e7d6' : k < 0.86 ? '#5d5c4b' : '#0f0f0e';
+    const X = x * S, Y = y * S;
+    const corners = [[X, Y], [X + S, Y], [X + S, Y + S], [X, Y + S]];
+    if (r() < 0.42) shapes.push({ kind: 'rect', x: X, y: Y, fill });
+    else {
+      const skip = Math.floor(r() * 4);
+      shapes.push({ kind: 'tri', x: X, y: Y, fill, pts: corners.filter((_, i) => i !== skip).map((p) => p.join(',')).join(' ') });
+    }
+  }
+}
+const ring = { cx: 20 + Math.floor(r() * 4) * 20, cy: 20 + Math.floor(r() * 3) * 20, rr: 18 + r() * 14 };
+---
+<svg class:list={['cover', cls, { invert }]} viewBox="0 0 120 120" role="img" aria-label={`${label} sleeve art`}>
+  <rect width="120" height="120" fill="#1e1e1c" />
+  {shapes.map((s) => s.kind === 'rect'
+    ? <rect x={s.x} y={s.y} width={S} height={S} fill={s.fill} />
+    : <polygon points={s.pts} fill={s.fill} />)}
+  <circle cx={ring.cx} cy={ring.cy} r={ring.rr} fill="none" stroke="#ecead6" stroke-width="1.2" opacity=".8" />
+  <rect x="0" y="107" width="120" height="13" fill="#1e1e1c" />
+  <text x="4" y="116.5" fill={c} font-size="6" font-family="Verdana, sans-serif" font-weight="700" letter-spacing=".25">{label.toUpperCase().replace(/\s+/g, '')}</text>
+</svg>
+
+<style>
+  .cover { display: block; width: 100%; height: auto; aspect-ratio: 1; }
+  .invert { filter: invert(1) hue-rotate(180deg); }
+</style>

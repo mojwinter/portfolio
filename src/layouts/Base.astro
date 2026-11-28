@@ -1,0 +1,34 @@
+---
+import { ClientRouter } from 'astro:transitions';
+import InfoBar from '../components/InfoBar.astro';
+import { site } from '../data/site';
+import { u } from '../lib/url';
+import '../styles/global.css';
+
+interface Props { title?: string; page?: number; description?: string }
+const { title, page = 0, description = `${site.name}, ${site.role.toLowerCase()} in ${site.location}. ${site.blurb}` } = Astro.props;
+const full = title ? `${title} — ${site.name}` : `${site.name} — ${site.role}`;
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{full}</title>
+    <meta name="description" content={description} />
+    <meta name="theme-color" content="#333333" />
+    <meta property="og:title" content={full} />
+    <meta property="og:description" content={description} />
+    <link rel="icon" type="image/svg+xml" href={u('/favicon.svg')} />
+    <ClientRouter />
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <div class="frame">
+      <main id="main" class="shell" data-page={page} transition:animate="fade">
+        <slot />
+      </main>
+    </div>
+    <InfoBar />
+  </body>
+</html>

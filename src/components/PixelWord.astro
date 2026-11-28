@@ -1,0 +1,66 @@
+---
+/**
+ * Block wordmark. mode="block" draws every pixel as an extruded cube
+ * (the chunky 3D header logo); mode="outline" draws a hollow flat word
+ * (the info-bar logo) using an SVG erode filter.
+ */
+import { layout } from '../lib/pixelfont';
+import { rng } from '../lib/rng';
+
+interface Props {
+  text: string;
+  px?: number;
+  depth?: number;
+  mode?: 'block' | 'outline';
+  label?: string;
+  animate?: boolean;
+  class?: string;
+}
+const { text, px = 12, depth = 6, mode = 'block', label, animate = true, class: cls } = Astro.props;
+const { cells, cols, rows } = layout(text);
+const on = new Set(cells.map(([x, y]) => `${x},${y}`));
+const r = rng(text);
+const ext = mode === 'block' ? depth : 0;
+const W = cols * px + ext;
+const H = rows * px + ext;
+const fronts = ['#8d9b88', '#95a390', '#86937f', '#9caa97', '#8a9884'];
+// paint from the bottom row up, left to right, so upper/right cubes overlap lower/left faces
+const order = [...cells].sort((a, b) => b[1] - a[1] || a[0] - b[0]);
+const fid = `pw-${r().toString(36).slice(2, 9)}`;
+const erode = Math.max(1, px / 3.4);
+---
+{mode === 'block' ? (
+  <svg class:list={['pw', cls, { anim: animate }]} viewBox={`0 0 ${W} ${H}`} width={W} height={H} role="img" aria-label={label ?? text}>
+    {order.map(([x, y]) => {
+      const X = x * px, Y = y * px + depth, p = px, d = depth;
+      const top = !on.has(`${x},${y - 1}`);
+      const right = !on.has(`${x + 1},${y}`);
+      return (
+        <g style={`--d:${x * 16 + (6 - y) * 12}ms`}>
+          {right && <polygon points={`${X + p},${Y} ${X + p + d},${Y - d} ${X + p + d},${Y + p - d} ${X + p},${Y + p}`} fill="#474e41" />}
+          {top && <polygon points={`${X},${Y} ${X + d},${Y - d} ${X + p + d},${Y - d} ${X + p},${Y}`} fill="#cbd4c0" />}
+          <rect x={X} y={Y} width={p} height={p} fill={fronts[Math.floor(r() * fronts.length)]} />
+          <path d={`M${X + 0.5} ${Y + p - 0.5}V${Y + 0.5}H${X + p - 0.5}`} stroke="#b4bfaa" stroke-width="1" fill="none" opacity=".55" />
+        </g>
+      );
+    })}
+  </svg>
+) : (
+  <svg class:list={['pw-o', cls]} viewBox={`0 0 ${W} ${H}`} width={W} height={H} role="img" aria-label={label ?? text}>
+    <defs>
+      <filter id={fid} x="-2%" y="-2%" width="104%" height="104%">
+        <feMorphology in="SourceAlpha" operator="erode" radius={erode} result="e" />
+        <feComposite in="SourceGraphic" in2="e" operator="out" />
+      </filter>
+    </defs>
+    <g filter={`url(#${fid})`} fill="currentColor" shape-rendering="crispEdges">
+      {cells.map(([x, y]) => <rect x={x * px} y={y * px} width={px} height={px} />)}
+    </g>
+  </svg>
+)}
+
+<style>
+  svg { display: block; max-width: 100%; height: auto; }
+  .anim g { animation: drop 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) both; animation-delay: var(--d); }
+  @keyframes drop { from { opacity: 0; transform: translate(-8px, 8px); } }
+</style>

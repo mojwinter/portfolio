@@ -1,0 +1,147 @@
+---
+import { getCollection, render, type CollectionEntry } from 'astro:content';
+import Base from '../../layouts/Base.astro';
+import Cover from '../../components/Cover.astro';
+import { site } from '../../data/site';
+import { sw } from '../../data/palette';
+import { u, isExternal } from '../../lib/url';
+
+export async function getStaticPaths() {
+  const all = (await getCollection('projects')).sort((a, b) => a.data.order - b.data.order);
+  return all.map((p, i) => ({
+    params: { slug: p.id },
+    props: { p, all, prev: all[(i - 1 + all.length) % all.length], next: all[(i + 1) % all.length] },
+  }));
+}
+
+interface Props { p: CollectionEntry<'projects'>; all: CollectionEntry<'projects'>[]; prev: CollectionEntry<'projects'>; next: CollectionEntry<'projects'> }
+const { p, all, prev, next } = Astro.props;
+const d = p.data;
+const { Content } = await render(p);
+
+/** Vinyl-style numbering: A01, A02, B01… restarting per side. */
+const number = (tracks: { side: string }[]) => {
+  const n: Record<string, number> = {};
+  return tracks.map((t) => `${t.side}${String((n[t.side] = (n[t.side] ?? 0) + 1)).padStart(2, '0')}`);
+};
+const split = (t: string) => {
+  const [a, ...b] = t.split(' : ');
+  return { a, b: b.join(' : ') };
+};
+const suffix = (m: string) => m.split('·')[0].trim().split(/\s+/)[0].slice(0, 3).toUpperCase();
+const repoUrl = d.repo ? `https://github.com/${site.github}/${d.repo}` : undefined;
+---
+<Base title={d.title} page={4} description={d.summary}>
+  <article class="rel" style={`--pc:${sw(d.color).bg};--pi:${sw(d.color).ink}`}>
+    <header class="banner">
+      <h1>{d.title}</h1>
+      <p><span>{d.code}</span><span>{d.status}</span><span>{d.year}</span></p>
+    </header>
+
+    <div class="cols">
+      <div class="main">
+        {d.formats.map((f, fi) => {
+          const nums = number(f.tracks);
+          const act = f.action.href;
+          return (<>
+            <section class="fmt" aria-label={f.medium}>
+              <div class="art"><Cover seed={p.id} color={d.color} label={`${d.title} ${d.code}`} invert={fi % 2 === 1} /></div>
+              <div class="info">
+                <h2 class="tab full hc">{d.code}-{f.sku ?? suffix(f.medium)} ({f.medium})</h2>
+                {act
+                  ? <a class="tab act" href={act} rel="noopener">{f.action.label}: <b>{f.action.value}</b></a>
+                  : <p class="tab act">{f.action.label}: <b>{f.action.value}</b></p>}
+                <ol class="tracks">
+                  {f.tracks.map((t, i) => {
+                    const { a, b } = split(t.title);
+                    const body = <><b>{a}</b>{b && <> : {b}</>}</>;
+                    return (
+                      <li>
+                        <span class="tab no">{nums[i]}</span>
+                        {t.href ? <a class="tab tt" href={t.href} rel="noopener">{body}</a> : <span class="tab tt">{body}</span>}
+                        {t.tag && <span class="tab tg">{t.tag}</span>}
+                      </li>
+                    );
+                  })}
+                </ol>
+              </div>
+            </section>
+          </>);
+        })}
+
+        <section class="notes">
+          <h2 class="tab hc">Liner notes</h2>
+          <div class="prose"><Content /></div>
+        </section>
+      </div>
+
+      <aside class="side">
+        <h2 class="tab hc">More projects</h2>
+        <ul>{all.filter((o) => o.id !== p.id).map((o) => <li><a href={u(`/projects/${o.id}/`)}>{o.data.title}</a></li>)}</ul>
+
+        <h2 class="tab hc">Source</h2>
+        <p>{repoUrl && !d.private ? <a href={repoUrl} rel="noopener">github / {d.repo}</a> : d.repo ? `Private repo · ${d.repo}` : 'Not public'}</p>
+
+        {d.url && (<>
+          <h2 class="tab hc">Live</h2>
+          <p><a href={d.url} rel="noopener">{d.url.replace(/^https?:\/\//, '')}</a></p>
+        </>)}
+
+        <h2 class="tab hc">Stack</h2>
+        <p>{d.stack.join(' / ')}</p>
+
+        {d.notes.map((n) => (<>
+          <h2 class="tab hc">{n.label}</h2>
+          <p>{n.href ? <a href={n.href} rel={isExternal(n.href) ? 'noopener' : undefined}>{n.text}</a> : n.text}</p>
+        </>))}
+      </aside>
+    </div>
+
+    <nav class="pn" aria-label="Projects">
+      <a class="tab dim" href={u(`/projects/${prev.id}/`)}>◂ {prev.data.code} {prev.data.title}</a>
+      <a class="tab dim" href={u(`/projects/${next.id}/`)}>{next.data.code} {next.data.title} ▸</a>
+    </nav>
+  </article>
+</Base>
+
+<style>
+  .banner {
+    background: var(--pc); color: var(--pi); padding: 10px 30px 10px 12px; margin-bottom: 14px;
+    display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 8px 20px;
+    clip-path: polygon(0 0, calc(100% - 18px) 0, 100% 18px, 100% 100%, 0 100%);
+  }
+  .banner h1 { font: 700 clamp(22px, 3.2vw, 34px)/1.05 var(--f); text-transform: uppercase; letter-spacing: -0.01em; }
+  .banner p { display: flex; gap: 14px; font: 700 12px/1 var(--f); text-transform: uppercase; }
+  .cols { display: grid; grid-template-columns: minmax(0, 1fr) 190px; gap: 22px; }
+  .fmt { display: grid; grid-template-columns: clamp(150px, 26%, 240px) minmax(0, 1fr); gap: 3px; margin-bottom: 18px; }
+  .art { background: var(--pc); padding: 7px; align-self: start; }
+  .info { display: grid; gap: 3px; align-content: start; }
+  .hc { --c: var(--pc); --i: var(--pi); }
+  .act { --c: #fff; --i: #1a1a1a; }
+  .act b { font-weight: 700; text-transform: none; }
+  .tracks { display: grid; gap: 3px; }
+  .tracks li { display: flex; gap: 3px; align-items: stretch; }
+  .tracks .tt { flex: 0 1 auto; overflow-wrap: break-word; display: block; }
+  .act { display: block; }
+  .tracks .tt b { white-space: nowrap; }
+  .tracks .no, .tracks .tg { flex: none; }
+  .no { --c: var(--shade); --i: #b9c9bb; --n: 0px; padding-right: 7px; }
+  .tt { --c: var(--shade); --i: #d7d5c0; --n: 0px; padding-right: 9px; }
+  .tt b { color: #fff; }
+  .tg { --c: var(--sage); --i: var(--sage-ink); font-size: 12px; }
+  .notes { margin-top: 6px; }
+  .prose { padding: 14px 4px 0; max-width: 66ch; }
+  .prose :global(p) { margin: 0 0 1em; color: #cfd8cf; font-size: 15px; line-height: 1.65; }
+  .side { display: grid; gap: 3px; align-content: start; }
+  .side h2:not(:first-child) { margin-top: 10px; }
+  .side ul, .side p { color: var(--sage); font: 700 13px/1.4 var(--f); padding: 2px 4px; }
+  .side li { margin-bottom: 3px; }
+  .side a { color: var(--sage); text-decoration: none; }
+  .side a:hover { color: #fff; text-decoration: underline; }
+  .pn { display: flex; justify-content: space-between; gap: 3px; margin-top: 26px; flex-wrap: wrap; }
+  @media (max-width: 860px) { .cols { grid-template-columns: minmax(0, 1fr); } }
+  @media (max-width: 560px) {
+    .fmt { grid-template-columns: minmax(0, 1fr); }
+    .art { width: min(100%, 220px); }
+  }
+</style>

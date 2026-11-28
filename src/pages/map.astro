@@ -1,0 +1,135 @@
+---
+import { getCollection } from 'astro:content';
+import Base from '../layouts/Base.astro';
+import { skills } from '../data/site';
+import { vars } from '../data/palette';
+import { u } from '../lib/url';
+import { rng } from '../lib/rng';
+
+const projects = await getCollection('projects');
+const title = (slug: string) => projects.find((p) => p.id === slug)?.data.title ?? slug;
+
+// Grow a deterministic block cluster, then scatter the skills through it.
+const r = rng('mw-skill-map');
+const N = skills.length * 2 + 34;
+const key = (x: number, y: number) => `${x},${y}`;
+const pts: [number, number][] = [[0, 0]];
+const seen = new Set([key(0, 0)]);
+const dirs: [number, number][] = [[1, 0], [-1, 0], [1, 0], [-1, 0], [0, 1], [0, -1]];
+while (pts.length < N) {
+  const [x, y] = pts[Math.floor(r() * pts.length)];
+  const [dx, dy] = dirs[Math.floor(r() * dirs.length)];
+  const step = r() < 0.12 ? 2 : 1;
+  const nx = x + dx * step, ny = y + dy * step;
+  if (!seen.has(key(nx, ny))) { seen.add(key(nx, ny)); pts.push([nx, ny]); }
+}
+const minX = Math.min(...pts.map((p) => p[0])), minY = Math.min(...pts.map((p) => p[1]));
+const cols = Math.max(...pts.map((p) => p[0])) - minX + 1;
+const rows = Math.max(...pts.map((p) => p[1])) - minY + 1;
+const order = pts.map((_, i) => i).sort(() => r() - 0.5);
+const role = new Map<number, number | 'o'>();
+skills.forEach((_, s) => role.set(order[s], s));
+order.slice(skills.length, skills.length + 18).forEach((i) => role.set(i, 'o'));
+const cells = pts.map(([x, y], i) => ({ x: x - minX, y: y - minY, notch: Math.floor(r() * 7), role: role.get(i) }));
+---
+<Base title="Skill map" page={2}>
+  <div class="mapwrap">
+    <div class="intro">
+      <h1 class="tab h">Skill map</h1>
+      <p>Every coloured block is a tool I've shipped something with. Hover or tab through them to see where each one was used.</p>
+    </div>
+
+    <div class="stage">
+      <div class="map" style={`--cols:${cols};--rows:${rows}`}>
+        {cells.map((c) => {
+          const pos = `--x:${c.x};--y:${c.y}`;
+          if (typeof c.role === 'number') {
+            const s = skills[c.role];
+            const used = [s.used.map(title).join(' / '), s.note].filter(Boolean).join(' · ');
+            const href = u(s.used[0] ? `/projects/${s.used[0]}/` : '/');
+            return <a class={`cell k n${c.notch}`} href={href} style={`${pos};${vars(s.color)}`} data-name={s.name} data-used={used} aria-label={`${s.name}: used in ${used}`}></a>;
+          }
+          return <span class={`cell n${c.notch} ${c.role === 'o' ? 'o' : ''}`} style={pos} aria-hidden="true"></span>;
+        })}
+      </div>
+
+      <div class="readout" aria-live="polite">
+        <div class="r1"><span class="tab nm" data-name>Hover a block</span><span class="tab lb">Used in</span></div>
+        <div class="tab r2" data-used>{skills.length} tools · {projects.length} projects</div>
+      </div>
+    </div>
+  </div>
+
+  <details class="index">
+    <summary class="tab dim">List view</summary>
+    <table>
+      <thead><tr><th>Tool</th><th>Used in</th></tr></thead>
+      <tbody>
+        {skills.map((s) => (
+          <tr>
+            <td><span class="swatch" style={vars(s.color)}></span>{s.name}</td>
+            <td>{s.used.map((id, i) => <>{i > 0 && ' / '}<a href={u(`/projects/${id}/`)}>{title(id)}</a></>)}{s.note && <>{s.used.length ? ' · ' : ''}{s.note}</>}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  </details>
+</Base>
+
+<script>
+  document.addEventListener('astro:page-load', () => {
+    const map = document.querySelector('.map');
+    if (!map) return;
+    const nm = document.querySelector<HTMLElement>('.readout [data-name]')!;
+    const used = document.querySelector<HTMLElement>('.readout [data-used]')!;
+    const init = [nm.textContent, used.textContent];
+    let on: HTMLElement | null = null;
+    const show = (c: HTMLElement | null) => {
+      on?.classList.remove('on');
+      on = c;
+      c?.classList.add('on');
+      nm.textContent = c ? c.dataset.name! : init[0];
+      used.textContent = c ? c.dataset.used! : init[1];
+    };
+    map.querySelectorAll<HTMLElement>('.cell.k').forEach((c) => {
+      c.addEventListener('pointerenter', () => show(c));
+      c.addEventListener('focus', () => show(c));
+    });
+    map.addEventListener('pointerleave', () => show(null));
+  });
+</script>
+
+<style>
+  .mapwrap { display: grid; grid-template-columns: minmax(0, 300px) minmax(0, 1fr); gap: 28px; min-height: 62svh; }
+  .intro p { margin-top: 10px; color: var(--muted); font-size: 14px; max-width: 34ch; }
+  .stage { display: flex; flex-direction: column; align-items: flex-end; justify-content: flex-end; gap: 0; }
+  .map {
+    --s: clamp(16px, calc((100vw - 120px) / var(--cols)), 36px);
+    position: relative; width: calc(var(--s) * var(--cols)); height: calc(var(--s) * var(--rows));
+    margin-right: 8%;
+  }
+  .cell {
+    position: absolute; left: calc(var(--s) * var(--x)); top: calc(var(--s) * var(--y));
+    width: var(--s); height: var(--s); background: var(--cell);
+    box-shadow: inset 0 0 0 1px #2d2d2d;
+  }
+  .cell.o { background: var(--shade); }
+  .cell.k { background: var(--c); box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.25); transition: transform 0.12s; }
+  .cell.k:hover, .cell.k.on { transform: scale(1.18); z-index: 2; box-shadow: 0 0 0 2px #fff, 0 4px 0 2px #1d1d1d; }
+  .n0 { clip-path: polygon(32% 0, 100% 0, 100% 100%, 0 100%, 0 32%); }
+  .n1 { clip-path: polygon(0 0, 68% 0, 100% 32%, 100% 100%, 0 100%); }
+  .n2 { clip-path: polygon(0 0, 100% 0, 100% 68%, 68% 100%, 0 100%); }
+  .n3 { clip-path: polygon(0 0, 100% 0, 100% 100%, 32% 100%, 0 68%); }
+  .cell.k.on, .cell.k:hover { clip-path: none; }
+  .readout { width: min(100%, 440px); display: grid; gap: 3px; margin-top: -4px; position: relative; z-index: 3; }
+  .r1 { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px; }
+  .nm { width: 100%; --c: var(--olive); }
+  .lb { --c: var(--olive); --i: #ecead6; }
+  .r2 { --c: var(--sage); --i: var(--sage-ink); width: 86%; margin-left: auto; }
+  @media (max-width: 760px) {
+    .mapwrap { grid-template-columns: minmax(0, 1fr); min-height: 0; }
+    .stage { align-items: center; }
+    .map { margin-right: 0; }
+    .readout { width: 100%; margin-top: 10px; }
+  }
+</style>

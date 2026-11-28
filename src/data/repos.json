@@ -1,0 +1,8 @@
+[
+  { "name": "sunscore", "url": "https://github.com/mojwinter/sunscore", "language": "TypeScript", "pushed": "2026-10-30", "description": "Is rooftop solar worth it for a BC home?" },
+  { "name": "moving-day-game", "url": "https://github.com/mojwinter/moving-day-game", "language": "C", "pushed": "2026-05-27", "description": "Moving Day — Godot 4 narrative puzzle game" },
+  { "name": "study604", "url": "https://github.com/mojwinter/study604", "language": "TypeScript", "pushed": "2026-03-20", "description": "A one-stop shop for finding study spots." },
+  { "name": "APAS", "url": "https://github.com/mojwinter/APAS", "language": "TypeScript", "pushed": "2026-03-17", "description": "Smart parking management system with real-time occupancy detection." },
+  { "name": "RISC-CPU", "url": "https://github.com/mojwinter/RISC-CPU", "language": "Verilog", "pushed": "2025-07-25", "description": "RISC CPU implementation in Verilog using Intel Quartus Prime." },
+  { "name": "DeeFuse", "url": "https://github.com/mojwinter/DeeFuse", "language": "Python", "pushed": "2025-07-11", "description": "Upgrades a local music collection via Deezer and the deemix CLI." }
+]

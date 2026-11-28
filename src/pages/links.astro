@@ -1,0 +1,56 @@
+---
+import { getCollection } from 'astro:content';
+import Base from '../layouts/Base.astro';
+import { links } from '../data/site';
+import { vars } from '../data/palette';
+import { u, isExternal } from '../lib/url';
+
+const projects = (await getCollection('projects')).sort((a, b) => a.data.order - b.data.order);
+const groups = [
+  ...links,
+  {
+    title: 'Project pages',
+    color: 'yellow',
+    items: projects.map((p) => ({ label: p.data.title, text: p.data.summary, href: `/projects/${p.id}/` })),
+  },
+];
+---
+<Base title="Links" page={3}>
+  <div class="tabs">
+    <span class="tab dim">Elsewhere</span>
+    <h1 class="tab on">Links</h1>
+    <a class="tab dim" href={u('/catalogue/')}>Catalogue</a>
+  </div>
+
+  <div class="body">
+    {groups.map((g) => (
+      <section class="grp" aria-label={g.title}>
+        <ul class="lgrid">
+          {g.items.map((it) => (
+            <li>
+              {it.href
+                ? <a class="tab full" style={vars(g.color)} href={u(it.href)} rel={isExternal(it.href) ? 'noopener' : undefined}>{it.label}</a>
+                : <span class="tab full" style={vars(g.color)}>{it.label}</span>}
+              <p>{it.text}</p>
+            </li>
+          ))}
+        </ul>
+      </section>
+    ))}
+  </div>
+</Base>
+
+<style>
+  .tabs { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 1.2fr) minmax(0, 1.2fr); gap: 3px; margin-bottom: 40px; }
+  .tabs .tab { width: 100%; justify-content: flex-end; min-height: 30px; font-size: 12px; }
+  .tabs .on { --c: var(--sage); --i: var(--sage-ink); min-height: 50px; align-items: flex-start; margin-bottom: -20px; }
+  .body { margin-left: clamp(0px, 24%, 280px); display: grid; gap: 44px; }
+  .lgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 3px; }
+  .lgrid p { color: var(--sage); font: 700 13px/1.35 var(--f); padding: 4px 8px 0 2px; max-width: 44ch; }
+  @media (max-width: 720px) {
+    .body { margin-left: 0; }
+    .lgrid { grid-template-columns: minmax(0, 1fr); }
+    .tabs { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+    .tabs .tab:first-child { display: none; }
+  }
+</style>

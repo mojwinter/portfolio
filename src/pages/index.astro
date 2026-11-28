@@ -1,0 +1,173 @@
+---
+import { getCollection } from 'astro:content';
+import Base from '../layouts/Base.astro';
+import PixelWord from '../components/PixelWord.astro';
+import Cover from '../components/Cover.astro';
+import { site, news, links, skills } from '../data/site';
+import { vars } from '../data/palette';
+import { u, isExternal } from '../lib/url';
+import { getRepos } from '../lib/github';
+
+const projects = (await getCollection('projects')).sort((a, b) => a.data.order - b.data.order);
+const repos = await getRepos();
+const stats: [string, number][] = [
+  ['Projects', projects.length],
+  ['Stack', skills.length],
+  repos.length ? ['Repos', repos.length] : ['Devlog', news.length],
+  ['Links', links.flatMap((g) => g.items).length],
+];
+const latest = projects.slice(0, 4);
+const nowList = projects
+  .map((p) => ({ text: `${p.data.title}: ${p.data.formats[0].tracks.find((t) => t.tag === 'Now')?.title ?? p.data.tagline} (${p.data.code})`, href: u(`/projects/${p.id}/`) }));
+---
+<Base page={0}>
+  <header class="top">
+    <div class="logo">
+      <a href={u('/')} aria-label={`${site.name} — home`}>
+        <PixelWord text={site.logo} px={14} depth={11} label={site.name} />
+      </a>
+      <p class="id"><b>{site.name}</b> · {site.role} · {site.location}</p>
+    </div>
+    <dl class="stats">
+      {stats.map(([k, v]) => (
+        <div class="stat"><dt>{k}</dt><dd>{v}</dd></div>
+      ))}
+    </dl>
+  </header>
+
+  <div class="cols">
+    <section aria-labelledby="h-log">
+      <h2 id="h-log" class="tab h">Devlog headlines</h2>
+      <ul class="stack log">
+        {news.map((n) => (
+          <li>
+            {n.href
+              ? <a class="tab" style={vars(n.color)} href={u(n.href)} rel={isExternal(n.href) ? 'noopener' : undefined}>{n.text}</a>
+              : <span class="tab" style={vars(n.color)}>{n.text}</span>}
+          </li>
+        ))}
+      </ul>
+      <p class="blurb">{site.blurb}</p>
+    </section>
+
+    <div class="right">
+      <section aria-labelledby="h-new">
+        <h2 id="h-new" class="tab h">Latest builds</h2>
+        <ul class="releases">
+          {latest.map((p) => (
+            <li>
+              <a class="rel" href={u(`/projects/${p.id}/`)} style={vars(p.data.color)}>
+                <Cover seed={p.id} color={p.data.color} label={`${p.data.title} ${p.data.code}`} />
+                <span class="rel-t">{p.data.title}: {p.data.tagline}</span>
+              </a>
+            </li>
+          ))}
+        </ul>
+        <a class="tab dim more" href={u('/catalogue/')}>Full catalogue ▸</a>
+      </section>
+
+      <section class="now" data-now aria-labelledby="h-now">
+        <div class="now-h">
+          <h2 id="h-now" class="tab h">Now building</h2>
+          <button class="tab" type="button" data-stop>Stop</button>
+          <button class="tab" type="button" data-start>Start</button>
+        </div>
+        <a class="tab now-t" data-track href={nowList[0].href} aria-live="polite">{nowList[0].text}</a>
+        <script type="application/json" data-list set:html={JSON.stringify(nowList)} />
+      </section>
+
+      <section class="signal" aria-labelledby="h-sig">
+        <h2 id="h-sig" class="tab h">Open a channel. Copy e-mail:</h2>
+        <div class="mail">
+          <span class="field">{site.email}</span>
+          <button class="tab copy" type="button" data-copy={site.email}>Copy</button>
+        </div>
+        <p class="hint" aria-live="polite"></p>
+      </section>
+    </div>
+  </div>
+</Base>
+
+<script>
+  let timer: number | undefined;
+  document.addEventListener('astro:before-swap', () => { clearInterval(timer); timer = undefined; });
+  document.addEventListener('astro:page-load', () => {
+    const box = document.querySelector<HTMLElement>('[data-now]');
+    if (box) {
+      const list: { text: string; href: string }[] = JSON.parse(box.querySelector('[data-list]')?.textContent || '[]');
+      const t = box.querySelector<HTMLAnchorElement>('[data-track]')!;
+      let i = 0;
+      const show = () => { const it = list[i % list.length]; t.textContent = it.text; t.href = it.href; };
+      const start = () => { if (timer) return; timer = window.setInterval(() => { i++; show(); }, 3200); box.dataset.state = 'play'; };
+      const stop = () => { clearInterval(timer); timer = undefined; box.dataset.state = 'stop'; };
+      box.querySelector('[data-start]')!.addEventListener('click', start);
+      box.querySelector('[data-stop]')!.addEventListener('click', stop);
+      if (matchMedia('(prefers-reduced-motion: reduce)').matches) stop(); else start();
+    }
+    document.querySelectorAll<HTMLButtonElement>('[data-copy]').forEach((b) =>
+      b.addEventListener('click', async () => {
+        const hint = b.closest('section')?.querySelector('.hint');
+        try { await navigator.clipboard.writeText(b.dataset.copy!); if (hint) hint.textContent = 'Copied to clipboard.'; }
+        catch { if (hint) hint.textContent = 'Copy is blocked here — select the address above.'; }
+      }),
+    );
+  });
+</script>
+
+<style>
+  .top { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 28px; align-items: end; margin-bottom: 26px; }
+  .logo a { display: block; width: fit-content; }
+  .logo :global(svg) { width: min(100%, 430px); }
+  .id { margin-top: 10px; color: var(--muted); font-size: 12px; text-transform: uppercase; font-weight: 700; }
+  .id b { color: var(--text); }
+  .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 3px; align-items: end; }
+  .stat {
+    background: #2b2b2b; height: 112px; display: flex; flex-direction: column; justify-content: flex-end;
+    clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 0 100%);
+  }
+  .stat:nth-child(2) { height: 96px; } .stat:nth-child(3) { height: 104px; } .stat:nth-child(4) { height: 90px; }
+  .stat dt { font: 700 12px/1 var(--f); text-transform: uppercase; color: var(--sage); padding: 8px 8px 6px; border-bottom: 1px solid #555; background: #3a3a3a; }
+  .stat dd { font: 700 15px/1 var(--f); color: #fff; padding: 7px 8px 8px; }
+
+  .cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 28px; }
+  .log { margin-top: 3px; }
+  .log li { max-width: 100%; }
+  .blurb { margin-top: 22px; max-width: 46ch; color: var(--muted); font-size: 14px; }
+  .right { display: grid; gap: 22px; align-content: start; }
+
+  .releases { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3px; margin-top: 3px; }
+  .rel { display: grid; grid-template-columns: 76px minmax(0, 1fr); text-decoration: none; height: 100%; }
+  .rel :global(.cover) { width: 76px; }
+  .rel-t {
+    background: var(--c); color: var(--i); padding: 8px 18px 8px 8px; display: flex; align-items: flex-end;
+    font: 700 13px/1.25 var(--f); text-transform: uppercase; min-height: 76px;
+    clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 0 100%);
+  }
+  .releases li:nth-child(4n + 2) .rel-t, .releases li:nth-child(4n + 3) .rel-t { align-items: center; }
+  .rel:hover .rel-t { filter: brightness(1.12); }
+  .rel:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+  .more { margin-top: 3px; }
+
+  .now-h { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 3px; }
+  .now-h .tab:not(.h) { min-width: 70px; }
+  .now[data-state='play'] [data-start], .now[data-state='stop'] [data-stop] { --c: var(--shade); --i: var(--text); }
+  .now-t { margin-top: 3px; min-height: 28px; }
+
+  .mail { display: flex; gap: 0; margin-top: 3px; }
+  .field {
+    flex: 1; background: #fff; color: #1a1a1a; font: 700 14px/1 var(--f); padding: 8px 10px 8px 22px; position: relative;
+    display: flex; align-items: center; overflow-wrap: anywhere; user-select: all;
+  }
+  .field::before { content: ''; position: absolute; left: 6px; top: 50%; translate: 0 -50%; width: 9px; height: 8px; background: #1a1a1a; clip-path: polygon(0 0, 60% 0, 100% 50%, 60% 100%, 0 100%); }
+  .copy { --c: #fff; --i: #1a1a1a; min-width: 80px; border-left: 2px solid var(--panel); }
+  .hint { min-height: 1.4em; margin-top: 6px; font-size: 12px; color: var(--muted); }
+
+  @media (max-width: 860px) {
+    .top, .cols { grid-template-columns: minmax(0, 1fr); }
+    .stat { height: 74px !important; }
+  }
+  @media (max-width: 480px) {
+    .releases { grid-template-columns: minmax(0, 1fr); }
+    .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+</style>

@@ -1,0 +1,127 @@
+---
+/** Persistent player-chrome footer. Survives page swaps via transition:persist. */
+import PixelWord from './PixelWord.astro';
+import { site } from '../data/site';
+import { u } from '../lib/url';
+
+const built = new Intl.DateTimeFormat('en-CA', { timeZone: site.timezone }).format(new Date());
+const groups = [
+  { label: 'Index', items: [['Home', u('/')], ['Catalogue', u('/catalogue/')]] },
+  { label: 'System', items: [['Skill map', u('/map/')], ['Links', u('/links/')]] },
+  { label: 'Signal', items: [['GitHub', `https://github.com/${site.github}`], ['LinkedIn', `https://www.linkedin.com/in/${site.linkedin}/`], ['E-mail', `mailto:${site.email}`]] },
+];
+---
+<footer class="infobar" transition:persist="infobar" data-tz={site.timezone}>
+  <div class="status" id="ib-status" hidden>
+    <span>{site.name}</span>
+    <span>{site.location} <b data-clock>--:--</b></span>
+    <span>Built {built} · Astro</span>
+    <span>{site.email}</span>
+  </div>
+  <div class="row">
+    <div class="brand">
+      <a href={u('/')} class="logo" aria-label="Home"><PixelWord text={site.bar} mode="outline" px={5} /></a>
+      <button class="toggle" type="button" aria-expanded="false" aria-controls="ib-status">Info-bar <span aria-hidden="true">▸</span></button>
+    </div>
+    <div class="meter" aria-hidden="true">
+      {Array.from({ length: 6 }, (_, k) => <i style={`--k:${k}`}></i>)}
+    </div>
+    <nav class="nav" aria-label="Site">
+      {groups.map((g) => (
+        <div class="grp">
+          <span class="lab">{g.label}</span>
+          <div class="its">{g.items.map(([t, h]) => <a href={h}>{t}</a>)}</div>
+        </div>
+      ))}
+    </nav>
+  </div>
+</footer>
+
+<script>
+  const bar = document.querySelector<HTMLElement>('.infobar')!;
+  const btn = bar.querySelector<HTMLButtonElement>('.toggle')!;
+  const st = bar.querySelector<HTMLElement>('#ib-status')!;
+  btn.addEventListener('click', () => {
+    const open = btn.getAttribute('aria-expanded') !== 'true';
+    btn.setAttribute('aria-expanded', String(open));
+    st.hidden = !open;
+  });
+
+  const clock = bar.querySelector<HTMLElement>('[data-clock]')!;
+  const fmt = new Intl.DateTimeFormat('en-CA', { timeZone: bar.dataset.tz, hour: '2-digit', minute: '2-digit', hour12: false, timeZoneName: 'short' });
+  const tick = () => (clock.textContent = fmt.format(new Date()));
+  tick();
+  setInterval(tick, 30_000);
+
+  const cells = [...bar.querySelectorAll<HTMLElement>('.meter i')];
+  const norm = (p: string) => p.replace(/index\.html$/, '').replace(/\/?$/, '/');
+  document.addEventListener('astro:before-preparation', () => bar.classList.add('loading'));
+  document.addEventListener('astro:page-load', () => {
+    bar.classList.remove('loading');
+    const page = Number(document.querySelector<HTMLElement>('main')?.dataset.page ?? 0);
+    cells.forEach((c, i) => c.classList.toggle('on', i <= page));
+    bar.querySelectorAll<HTMLAnchorElement>('.nav a').forEach((a) => {
+      if (a.origin === location.origin && norm(a.pathname) === norm(location.pathname)) a.setAttribute('aria-current', 'page');
+      else a.removeAttribute('aria-current');
+    });
+  });
+</script>
+
+<style>
+  .infobar {
+    position: fixed; inset: auto 0 0 0; z-index: 30;
+    padding: 18px clamp(6px, 2vw, 24px) 8px;
+    background: linear-gradient(rgb(59 59 59 / 0), var(--void) 16px);
+    font: 700 12px/1.2 var(--f); text-transform: uppercase;
+  }
+  .row, .status { max-width: 1228px; margin: 0 auto; }
+  .row { display: flex; gap: 5px; align-items: stretch; height: 62px; }
+  .status {
+    display: flex; flex-wrap: wrap; gap: 4px 22px; margin-bottom: 5px; padding: 7px 26px 6px 10px;
+    background: var(--sage); color: var(--sage-ink);
+    clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 0 100%);
+  }
+  .status[hidden] { display: none; }
+  .brand {
+    position: relative; display: flex; flex-direction: column; justify-content: space-between;
+    background: var(--olive-d); padding: 7px 30px 5px 10px;
+    clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 0 100%);
+  }
+  .logo { color: #a6b8a8; display: block; }
+  .logo :global(svg) { height: 34px; width: auto; }
+  .toggle { align-self: flex-end; background: none; border: 0; color: var(--text); padding: 0; font: inherit; font-size: 11px; cursor: pointer; }
+  .toggle[aria-expanded='true'] span { display: inline-block; transform: rotate(90deg); }
+  .meter {
+    display: grid; grid-template-columns: repeat(6, 1fr); gap: 3px; width: 168px; padding: 8px 6px 6px 16px;
+    background: #ecead6; align-self: flex-end; height: 44px;
+    clip-path: polygon(14px 0, 100% 0, 100% 100%, 0 100%, 0 14px);
+  }
+  .meter i { background: #9aab9c; box-shadow: inset 0 -2px 0 #6f7f71; }
+  .meter i.on { background: #4a5a4c; }
+  .loading .meter i { animation: blink 0.5s steps(2) infinite; animation-delay: calc(var(--k) * 70ms); }
+  @keyframes blink { 50% { background: #ecead6; } }
+  .nav { flex: 1; display: flex; gap: 5px; align-items: flex-end; }
+  .grp {
+    flex: 1; height: 44px; display: flex; flex-direction: column; justify-content: center; gap: 3px;
+    background: var(--olive-d); padding: 4px 22px 4px 10px;
+    clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 0 100%);
+  }
+  .lab { color: #d6d3ba; font-size: 11px; }
+  .its { display: flex; flex-wrap: wrap; gap: 2px 14px; }
+  .its a { color: #b8c9ba; text-decoration: none; font-size: 11px; display: inline-flex; align-items: center; gap: 5px; }
+  .its a::before { content: ''; width: 8px; height: 8px; background: currentColor; clip-path: polygon(0 0, 100% 0, 100% 45%, 45% 100%, 0 100%); }
+  .its a:hover, .its a[aria-current='page'] { color: #fff; }
+  @media (max-width: 860px) {
+    .meter { display: none; }
+  }
+  @media (max-width: 640px) {
+    .row { height: auto; flex-wrap: wrap; }
+    .brand { flex: 1 0 100%; flex-direction: row; align-items: center; padding: 6px 26px 6px 8px; }
+    .logo :global(svg) { height: 24px; }
+    .toggle { align-self: center; }
+    .grp { height: auto; padding: 6px 18px 6px 8px; }
+    .lab { display: none; }
+    .its { flex-direction: column; gap: 6px; }
+    .its a { min-height: 22px; }
+  }
+</style>
